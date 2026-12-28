@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "0.5.3",
+  "version": "0.5.4",
   "files": [
     {
       "path": "finance-core/schemas/finance-allocation-mapping-schema.ts",
@@ -69,8 +69,8 @@
     },
     {
       "path": "finance-core/ui/ledger-shell.html",
-      "bytes": 97700,
-      "sha256": "c0518b9ffee997d33ea346c2054f1f215fcc1314345d6d5fdbd5464eb3f45ad8"
+      "bytes": 97733,
+      "sha256": "3a7302286ac1d12e00be9d9a0ea419f3bcbbf0cae02375c1a7dd0f8fd060b6cc"
     },
     {
       "path": "public/dashboard-requests.js",
@@ -89,8 +89,8 @@
     },
     {
       "path": "public/finance-core/read-only-dashboard.js",
-      "bytes": 77035,
-      "sha256": "adb23476512eed18c84bd482324e3d5167d2ac6a8b4893363a2ce03ca54f7ca2"
+      "bytes": 77314,
+      "sha256": "307ccc546dfdc8e6863cc749ae008b662abe018a4f8552d6f8bd615f1a736cf9"
     },
     {
       "path": "public/finance-core/read-only-model.js",

@@ -69,3 +69,7 @@ A saved explicit target scope now drives its own Actual vs. Target projection, e
 ## Core/template 0.5.3 conservative tax-purpose matching
 
 Tightens only clarification deduplication: canonical tax-type IDs retain their intent, while legacy free text must directly ask tax type/purpose or offer tax-purpose alternatives. Merely mentioning a tax alongside “or”, “type” or “kind” is insufficient. Unrelated date, duplicate, receipt and refund-destination questions preserve the generated unresolved tax-purpose question, whether open or resolved. No schema, data, policy, target or portfolio comparison changes. Apply the normal pinned core update; contract 6 and wire 1.1 remain unchanged.
+
+## Core/template 0.5.4 conditional clarification navigation
+
+The To clarify tab is shown only when the unfiltered effective ledger contains open clarification rows. A filtered empty result retains the tab; a stale or newly resolved clarification route returns to Spending without adding a history entry. No policy, stored record, arithmetic, wire or contract change. Apply the normal pinned core update.
