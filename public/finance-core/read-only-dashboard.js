@@ -17,7 +17,7 @@
  const canonicalMerchant=ref=>{const names=[...new Set((p?.current||[]).map(t=>t.merchant))].filter(name=>subRef('merchant',name)===ref);return names.length===1?names[0]:null;};
  function stateFromUrl(){
   const [base,query='']=location.hash.split('?'),match=/^#([a-z-]+)(?:\/category\/([a-z-]+))?$/.exec(base),tab=match?.[1],key=Object.keys(tabHashes).find(key=>tabHashes[key]===tab)||({overview:'overview',review:'review'}[tab]);
-  if(!key||!Object.hasOwn(titles,key))return {nav:'overview',categoryId:null,chips:[],categoryPeriod:'12M'};
+  if(!key||!Object.hasOwn(titles,key)||(key==='review'&&p&&!M.clarificationRows(p).length))return {nav:'overview',categoryId:null,chips:[],categoryPeriod:'12M'};
   const id=Object.keys(categorySlugs).find(id=>categorySlugs[id]===match[2]),params=new URLSearchParams(query),restored=[];
   if(['transactions','review'].includes(key)){
    for(const slug of params.getAll('c')){const category=Object.keys(categorySlugs).find(c=>categorySlugs[c]===slug);if(category)restored.push({kind:'category',category});}
@@ -63,7 +63,7 @@
   if(closed){writeRoute(nav,null,historyMode);if(focus)$('[data-category-detail="'+closed+'"]')?.focus();}
  }
  function navigate(key,{historyMode='push',scroll=true,categoryId=null}={}){
-  const next=Object.hasOwn(titles,key)?key:'overview';
+  const next=Object.hasOwn(titles,key)&&!(key==='review'&&p&&!M.clarificationRows(p).length)?key:'overview';
   closeCategoryDetails({historyMode:'none',focus:false});detailTransaction=null;
   if($('#transaction-dialog')?.open)$('#transaction-dialog').close();
   writeRoute(next,categoryId,historyMode);filterOpen=null;nav=next;page=0;render();
@@ -204,11 +204,13 @@
  }
  function render(){
   if(!p)return;
-  $('#page-title').textContent=titles[nav];const addAccounts=$('#add-accounts-link');if(addAccounts)addAccounts.hidden=nav!=='accounts';document.title=titles[nav]+' — '+(globalThis.FinanceProfile?.title||'Personal ledger');$('.page-heading').hidden=false;$$('a.nav[data-nav]').forEach(link=>{link.setAttribute('href',routeHash(link.dataset.nav));const active=link.dataset.nav===nav;link.classList.toggle('active',active);active?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current');});
+  const count=M.clarificationRows(p).length;
+  if(nav==='review'&&count===0){chips=[];search='';navigate('overview',{historyMode:'replace',scroll:false});return;}
+  $('#page-title').textContent=titles[nav];const addAccounts=$('#add-accounts-link');if(addAccounts)addAccounts.hidden=nav!=='accounts';document.title=titles[nav]+' — '+(globalThis.FinanceProfile?.title||'Personal ledger');$('.page-heading').hidden=false;$$('a.nav[data-nav]').forEach(link=>{link.setAttribute('href',routeHash(link.dataset.nav));link.hidden=link.dataset.nav==='review'&&count===0;const active=link.dataset.nav===nav;link.classList.toggle('active',active);active?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current');});
   const collected=p.native?.metadata.retrievedAt||source.view?.collectedAt;$('#updated-date').textContent='Updated '+date(collected);$('#updated-date').setAttribute('aria-label','Updated '+date(collected)+'. Data collection date. Provider source-as-of: '+(p.native?.metadata.sourceAsOf||'unavailable')+'.'+(collected&&Date.now()-Date.parse(collected)>8*86400000?' Update overdue.':'')+' Partial account coverage. Metric period: '+p.start12+' to '+p.end+'. Transaction history: '+M.browsingRange(p).start+' to '+M.browsingRange(p).end+'. '+M.collectionProvenance(p.native));
   $('#load-error').hidden=!error;$('#load-error').textContent=error;
   const views={overview:()=>`<div class="kpis spending-metrics">${kpi('12-Month Spend',p.metrics.spend12)}${kpi('3-Month Spend',p.metrics.spend3)}${kpi('3 Mo. Spend, Annualized',M.annualizedSpend(p))}${kpi(p.budgetLabel,p.metrics.annualBudget)}</div>`+chart()+categoryTable(),transactions:()=>transactions(),review:clarificationList,portfolio,accounts};
-  $('#active-view').innerHTML=views[nav]();hideSegment();bindChartLegend();bindAllocation();bindPortfolioHelp();bindTransactionScroll();positionFilter();updateChartPanel();const scroll=$('.transaction-scroll'),toolbar=$('.transactions-panel .toolbar');if(scroll&&toolbar)scroll.style.setProperty('--transaction-toolbar-height',toolbar.offsetHeight+'px');const count=M.clarificationRows(p).length;$('#review-count').textContent=String(count);$('#review-count').hidden=count===0;
+  $('#active-view').innerHTML=views[nav]();hideSegment();bindChartLegend();bindAllocation();bindPortfolioHelp();bindTransactionScroll();positionFilter();updateChartPanel();const scroll=$('.transaction-scroll'),toolbar=$('.transactions-panel .toolbar');if(scroll&&toolbar)scroll.style.setProperty('--transaction-toolbar-height',toolbar.offsetHeight+'px');$('#review-count').textContent=String(count);$('#review-count').hidden=count===0;
   $$('[data-month]').forEach(b=>{b.onpointerenter=e=>{if(e.pointerType!=='touch')showMonth(+b.dataset.month);};b.onfocus=()=>showMonth(+b.dataset.month,b);b.onblur=leaveChartPair;b.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const next=$('[data-month="'+Math.max(0,Math.min(chartData.length-1,Number(b.dataset.month)+(e.key==='ArrowLeft'?-1:1)))+'"]');next?.focus();}else if(['ArrowUp','ArrowDown','Enter',' '].includes(e.key)){e.preventDefault();const active=activeSegment?.month===Number(b.dataset.month)?b.querySelector?.('[data-spending-category="'+activeSegment.category+'"]'):null;if(['Enter',' '].includes(e.key)&&active)openSegmentTransactions(active);else inspectMonthSegment(b,e.key==='ArrowUp'?-1:1);}else if(e.key==='Escape')closeTooltip();};});
   const plot=$('[data-chart-interaction]'),bars=$('.plot-area .bars');if(plot&&bars){plot.onpointermove=e=>{if(e.pointerType==='touch')return;const box=bars.getBoundingClientRect(),index=M.monthIndexAt(e.clientX,box.left,box.width,chartData.length);if(index!==null)showMonth(index);const segment=e.target?.closest?.('[data-spending-category]');if(segment)showSegment(segment);else hideSegment();};plot.onpointerleave=leaveChartPair;}
   const input=$('#transaction-search');if(input){input.oninput=()=>{search=input.value;page=0;const start=input.selectionStart,end=input.selectionEnd;render();const next=$('#transaction-search');next?.focus({preventScroll:true});if(start!==null&&end!==null)next?.setSelectionRange?.(start,end);};input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();addChip(input.value);}};}

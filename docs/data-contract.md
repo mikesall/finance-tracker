@@ -1,4 +1,4 @@
-# Generic data contract (core 0.5.3)
+# Generic data contract (core 0.5.4)
 
 Native snapshots use schema `1.1`. Ask the running private Site for its contract: existing deployments may deliberately retain an older wire format through a private adapter. Never relabel or migrate stored data merely to install a core update.
 
