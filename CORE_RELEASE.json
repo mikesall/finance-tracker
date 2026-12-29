@@ -54,8 +54,8 @@
     },
     {
       "path": "finance-core/schemas/finance-setup-verification.ts",
-      "bytes": 8852,
-      "sha256": "702cd4ee5965121b310e7b3507bdd2d8e66293d3f727880b8abb7679579c3d96"
+      "bytes": 9087,
+      "sha256": "22c61a520ebf9f700ef7a629b9a327439f747dc844026885ab40ba3c0a49acde"
     },
     {
       "path": "finance-core/schemas/finance-snapshot-schema.ts",

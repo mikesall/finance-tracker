@@ -10,8 +10,10 @@ export function verifyBudgetIntegrity(projection:any,policy:any){
  const duplicateBudgetKeys=[...new Set([...duplicateKeys(approved,budgetKey),...duplicateKeys(proposal,budgetKey)])];
  const groups=policy?.reportingSubcategoryGroups||policy?.budgetProposal?.subcategoryGroups||[];
  const duplicateGroupNames=duplicateKeys(groups,(g:any)=>JSON.stringify([g.category,normalized(g.name)]));
- const sourceRows=groups.flatMap((g:any)=>(g.sourceSubcategories||[]).map((source:string)=>({category:g.category,source})));
- const duplicateGroupSources=duplicateKeys(sourceRows,(g:any)=>JSON.stringify([g.category,normalized(g.source)]));
+ // Multiple spellings/case variants within the same destination are intentional aliases.
+ const destinations=new Map<string,Set<string>>();
+ for(const g of groups)for(const source of g.sourceSubcategories||[]){const key=JSON.stringify([g.category,normalized(source)]);if(!destinations.has(key))destinations.set(key,new Set());destinations.get(key)!.add(normalized(g.name));}
+ const duplicateGroupSources=[...destinations].filter(([,names])=>names.size>1).map(([key])=>key);
  const rows=(projection?.categories||[]).map((c:any)=>{
   const components=(projection?.approvedBudgets?.has(c.id)?approved:proposal).filter((b:any)=>b.category===c.id&&b.subcategory);
   const detailed=components.length>0,subs=(c.subcategories||[]).map((s:any)=>({name:s.name,annualBudgetCents:Number.isFinite(s.annualBudget)?s.annualBudget:null,spend12Cents:Number.isFinite(s.spend12)?s.spend12:null}));
