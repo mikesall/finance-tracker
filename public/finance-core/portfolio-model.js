@@ -44,7 +44,7 @@ globalThis.PortfolioModel=(()=>{
    // Untickered cash baskets and unidentified securities retain their own source
    // identity: sharing a generic cash label never establishes a shared security.
    const key=symbol?'security:'+symbol+'|'+currency+'|'+h.securityType:(h.isCashEquivalent?'cash:':'unidentified:')+h.id+'|'+currency;
-   const mapping=exactClassifications.get(h.id)||classifications.get(symbol+'|'+currency),assetClassId=mapping?.assetClassId||(h.isCashEquivalent?report?.cashAssetClassId:unknownId)||unknownId;
+   const exactMapping=exactClassifications.get(h.id),mapping=(exactMapping?.sourceName===h.name?exactMapping:null)||classifications.get(symbol+'|'+currency),assetClassId=mapping?.assetClassId||(h.isCashEquivalent?report?.cashAssetClassId:unknownId)||unknownId;
    const assetClass=report?.taxonomy.find(c=>c.id===assetClassId)?.label||'Unclassified / mixed';
    const presentation=globalThis.FinanceProfile?.holdingPresentation?.(h)||{};
    const identity=exactClassifications.get(h.id),confirmedIdentity=identity?.sourceName===h.name&&identity.identityAuthority&&identity.identityConfirmedAt?identity:null;
@@ -58,8 +58,52 @@ globalThis.PortfolioModel=(()=>{
    return {...g,rawValue:sumValues(g.rows.map(h=>h.value)),valueCents:cents(sumValues(g.rows.map(h=>h.value))),sourceHoldingCount:g.rows.length,priceDates:[...new Set(g.rows.map(h=>h.priceAsOf||'Unavailable'))]};
   }).sort((a,b)=>(b.valueCents??-Infinity)-(a.valueCents??-Infinity)||a.key.localeCompare(b.key));
  }
+ // Optional, evidence-backed account policy. Neither buying power nor a margin
+ // limit is a financial asset. Apply only to an exact account whose available
+ // field was independently confirmed to mean separately held settled cash.
+ function reconcileAvailableCash(native,policy){
+  const rules=policy?.portfolioReporting?.availableCashReconciliation?.accounts||[];
+  const result={native,accounts:[],issues:[]};if(!native?.portfolio||!rules.length)return result;
+  const sourceAccounts=native.accounts||[],sourceHoldings=native.portfolio.holdings||[];
+  let accounts=sourceAccounts,holdings=sourceHoldings,deltaCents=0;
+  const validMoney=v=>Number.isFinite(v)&&v>=0;
+  const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):null;
+  const cashRow=h=>h.isCashEquivalent===true||String(h.securityType).toLowerCase()==='cash';
+  for(const rule of rules){
+   const a=sourceAccounts.find(x=>x.id===rule.accountId),rows=sourceHoldings.filter(h=>h.accountId===rule.accountId),issues=[];
+   if(!a||a.institution!==rule.sourceInstitution||a.label!==rule.sourceLabel||a.type!=='investment'||a.subtype!=='brokerage'||!rule.authority||!rule.confirmedAt){result.issues.push({accountId:rule.accountId,reason:'Approved brokerage identity or cash-field evidence is unavailable.'});continue;}
+   if(a.currency!=='USD'||!validMoney(a.netBalance)||!validMoney(a.available))issues.push('Nonnegative USD account balance and available cash are required.');
+   if(!native.metadata?.holdingsPagesComplete||a.coverage?.is_complete_for_query!==true||a.coverage?.state!=='complete'||!rows.length)issues.push('Complete account and holdings coverage is required.');
+   if(rows.some(h=>h.currency!=='USD'||!validMoney(h.value)||/option|short|margin|private|restricted/i.test([h.securityType,h.securitySubtype].join(' '))))issues.push('Unsupported or incomplete holding values.');
+   if(!date(a.balanceDate)||rows.some(h=>date(h.priceAsOf)!==date(a.balanceDate)))issues.push('Account and holding valuation dates must agree.');
+   const balance=cents(a.netBalance),available=cents(a.available),holdingTotal=cents(rows.reduce((n,h)=>n+(h.value??0),0)),reportedCash=cents(rows.filter(cashRow).reduce((n,h)=>n+(h.value??0),0));
+   if(issues.length){result.issues.push({accountId:a.id,reason:issues.join(' ')});continue;}
+   const near=(x,y)=>Math.abs(x-y)<=2;
+   let accountDelta=0,derived=0,mode='already_reported';
+   if(reportedCash>0){
+    if(!near(balance,holdingTotal)||!near(available,reportedCash)){result.issues.push({accountId:a.id,reason:'Existing cash holdings and reported available cash do not reconcile; no adjustment applied.'});continue;}
+   }else if(near(balance,holdingTotal+available)){
+    // The account total already includes cash; supply only its missing display holding.
+    derived=available;mode='already_in_balance';
+   }else if(near(balance,holdingTotal)&&available<=balance&&(!Number.isFinite(a.balance)||near(cents(a.balance),balance))){
+    // Values independently prove the returned net balance is securities-only.
+    accountDelta=available;derived=available;mode='separate_available_cash';
+   }else{
+    result.issues.push({accountId:a.id,reason:'Available cash, account value and holdings do not reconcile under the verified convention; no adjustment applied.'});continue;
+   }
+   if(accountDelta){accounts=accounts.map(x=>x.id===a.id?{...x,netBalance:(balance+accountDelta)/100}:x);deltaCents+=accountDelta;}
+   if(derived){holdings=[...holdings,{id:'derived-available-cash:'+a.id,accountId:a.id,account:a.label,symbol:null,name:'Available cash · '+a.label,value:derived/100,quantity:0,price:null,priceAsOf:a.balanceDate,costBasis:null,currency:'USD',isCashEquivalent:true,securityType:'cash',securitySubtype:'verified_available_cash'}];}
+   result.accounts.push({accountId:a.id,account:a.label,mode,availableCents:available,reportedBalanceCents:balance,adjustmentCents:accountDelta,derivedHoldingCents:derived,balanceDate:a.balanceDate,basis:'Owner-verified available field represents cash, not margin or total buying power. Reconciled against complete, equally dated holdings; counted once. Provider freshness remains limited.'});
+  }
+  if(deltaCents&&!Number.isFinite(native.portfolio.linkedInvestmentAccountsValue)){
+   result.issues.push({reason:'Investment account total unavailable; no derived balance adjustments applied.'});result.accounts=[];return result;
+  }
+  if(accounts!==sourceAccounts||holdings!==sourceHoldings){const p=native.portfolio;result.native={...native,accounts,portfolio:{...p,holdings,linkedInvestmentAccountsValue:Number.isFinite(p.linkedInvestmentAccountsValue)?(cents(p.linkedInvestmentAccountsValue)+deltaCents)/100:p.linkedInvestmentAccountsValue,linkedInvestableSnapshotValue:Number.isFinite(p.linkedInvestableSnapshotValue)?(cents(p.linkedInvestableSnapshotValue)+deltaCents)/100:p.linkedInvestableSnapshotValue}};}
+  return result;
+ }
  function build(native,policy){
   const profile=globalThis.FinanceProfile||{},originalNative=native,originalPolicy=policy;
+  const availableCash=reconcileAvailableCash(native,policy);native=availableCash.native;
   const adapted=profile.adaptPortfolioInput?.({native,policy});if(adapted){native=adapted.native;policy=adapted.policy;}
   const report=policy?.portfolioReporting||null,pf=native?.portfolio,accounts=native?.accounts||[];
   if(!pf)return {available:false,groups:[],netRows:[],netTableTotal:null,allocation:[],families:[],liquidity:{knownLiquidAssetsCents:null,unknownCents:null,basis:"Liquidity unavailable."},metrics:{netWorth:null,liquidNetWorth:null,totalAssets:null,totalLiabilities:null,investmentAccounts:null,cash:null,change3:null,change12:null},notes:['Portfolio data unavailable.']};
@@ -154,7 +198,9 @@ globalThis.PortfolioModel=(()=>{
   if(!targetsCompatible)allocation=allocation.map(c=>({...c,targetPercent:null}));
   const composition={scope:compositionScope,label:compositionScope==='all_assets'?'Total assets':'Investments + cash',basis:report?.composition?.basis||(compositionScope==='all_assets'?'All evidenced positive linked assets and selected manual assets, counted once. Liabilities remain separate. Unknown selected asset values make composition unavailable.':'Linked investment accounts and depository cash; manual assets and liabilities excluded by explicit composition choice.'),targetScope,targetsCompatible,targetMessage:targetsCompatible||targetComparison?null:'Targets are hidden until their stated scope matches this composition. Existing weights are retained; no rescaling has been applied.'};
   const result={available:true,composition,...(targetComparison?{targetComparison}:{}),metricAvailability,collectionNote:globalThis.FinanceReadModel?.collectionProvenance(native)||'',collectedAt:native.metadata?.reusedAccountHoldingsSnapshot?.retrievedAt||native.metadata?.retrievedAt||null,report,groups,netRows,netTableTotal,netTableReconciles:netTableTotal!==null&&netWorth!==null&&netTableTotal===netWorth,netRoundingCents:netRounding,sourceHoldingCount:(pf.holdings||[]).length,holdingsTotal,investment,depository,denominator,allocation,families:allocationFamilies(allocation,denominator,report),allocationAvailable,reconciliationGapCents:gap,allocationRoundingAdjustmentCents:roundedAllocationGap,sourceDates,components:{linkedAssets,linkedLiabilities,manualNet:manualRows.length?sum(manualValues):0},liquidity,metrics:{netWorth,liquidNetWorth,totalAssets,totalLiabilities,investmentAccounts:investment,cash:depository,change3:null,change12:null},netWorthBasis,historyBasis:'Comparable full balance history is unavailable. Transaction history does not establish past net worth.',notes:report?.notes||['Asset-class mappings await verified evidence.'],manualReferences:pf.manualBalances||[],manualInclusion:manualScope.map(s=>({id:s.id,status:s.duplicate?'already_in_linked_scope':s.eligible?'selected':'unavailable_or_unverified'}))};
-  return profile.finalizePortfolio?.({result,native:originalNative,policy:originalPolicy})||result;
+  const finalized=profile.finalizePortfolio?.({result,native:originalNative,policy:originalPolicy})||result;
+  if(originalPolicy?.portfolioReporting?.availableCashReconciliation){finalized.availableCashReconciliation={accounts:availableCash.accounts,issues:availableCash.issues};finalized.sourceHoldingCount=(originalNative.portfolio.holdings||[]).length;finalized.composition={...finalized.composition,basis:finalized.composition.basis+' Available cash is reconciled only for accounts with independently verified cash-field semantics; no margin or buying power is included.'+(availableCash.issues.length?' Some cash reconciliation evidence is unavailable; unverified adjustments were not counted.':'')};}
+  return finalized;
  }
  // Display projections keep the exact accounting model intact. A real unknown
  // holding is retained even when it is worth only one cent.
@@ -186,5 +232,5 @@ globalThis.PortfolioModel=(()=>{
   const denominatorReconciles=!pf.allocationAvailable||(expected.every(c=>same(c.actualPercent,c.valueCents/pf.denominator*100))&&families.reduce((n,f)=>n+f.valueCents,0)===pf.denominator);
   return {ok:!missing.length&&!invalid.length&&!extra.length&&!wrongParent.length&&!unresolved.length&&!splitBroadGroups.length&&!aggregateIssues.length&&denominatorReconciles,derivedFromTaxonomy:!configuredFamilies,missingClassIds:missing,invalidMembershipClassIds:invalid,unexpectedClassIds:extra,mismatchedParentClassIds:wrongParent,unresolvedFamilyClassIds:unresolved,splitBroadGroups,aggregateIssueFamilyIds:aggregateIssues,denominatorReconciles,classifiedValueCents:pf.allocationAvailable?expected.filter(c=>familyId(c,report)!==unknownId).reduce((n,c)=>n+c.valueCents,0):null};
  }
- return {build,display,comparison,groupHoldings,allocationFamilies,familyId,familyCoverage};
+ return {build,display,comparison,groupHoldings,allocationFamilies,familyId,familyCoverage,reconcileAvailableCash};
 })();

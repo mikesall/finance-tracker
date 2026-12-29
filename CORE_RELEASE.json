@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "0.5.4",
+  "version": "0.5.5",
   "files": [
     {
       "path": "finance-core/schemas/finance-allocation-mapping-schema.ts",
@@ -44,8 +44,8 @@
     },
     {
       "path": "finance-core/schemas/finance-reporting-policy-schema.ts",
-      "bytes": 7698,
-      "sha256": "d8fa895c8889b478bf5983fb35132939d35f0ed648ab0636f96801cd019ae915"
+      "bytes": 8097,
+      "sha256": "5eed47695e227fbe7984d1a8461ff6122685281ac69c9467b58c5c650ca6228a"
     },
     {
       "path": "finance-core/schemas/finance-reporting-window-schema.ts",
@@ -54,8 +54,8 @@
     },
     {
       "path": "finance-core/schemas/finance-setup-verification.ts",
-      "bytes": 5333,
-      "sha256": "649f68754ae20c4cae4ba86f9ce91490edab2b95149a452fe5ca2a3fd7098254"
+      "bytes": 8852,
+      "sha256": "702cd4ee5965121b310e7b3507bdd2d8e66293d3f727880b8abb7679579c3d96"
     },
     {
       "path": "finance-core/schemas/finance-snapshot-schema.ts",
@@ -84,18 +84,18 @@
     },
     {
       "path": "public/finance-core/portfolio-model.js",
-      "bytes": 28467,
-      "sha256": "641be568e9cbeecb43fc5d12a4392d79f6f60bdc7da35146aef78ce1a083e83b"
+      "bytes": 34174,
+      "sha256": "4e9b1520788b98d8b77216598aaa291503e2c2065f5af7ef6ae1f206bd519fd4"
     },
     {
       "path": "public/finance-core/read-only-dashboard.js",
-      "bytes": 77314,
-      "sha256": "307ccc546dfdc8e6863cc749ae008b662abe018a4f8552d6f8bd615f1a736cf9"
+      "bytes": 77369,
+      "sha256": "2f1fc639991e5eb8d7496be4e1d5fff6227e59505d912a79bff4f0d11a3ef84c"
     },
     {
       "path": "public/finance-core/read-only-model.js",
-      "bytes": 38693,
-      "sha256": "774396f5abe33b06c5828cd9e18ae5909b19cc4d06c571437b0f872142fa7b68"
+      "bytes": 38968,
+      "sha256": "e48161671d274d5697ca79282d64bc4ec3b1b9ca069250e801c4d4cc7de7a336"
     },
     {
       "path": "public/pulse.svg",
