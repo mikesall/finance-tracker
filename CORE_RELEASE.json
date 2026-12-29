@@ -54,8 +54,8 @@
     },
     {
       "path": "finance-core/schemas/finance-setup-verification.ts",
-      "bytes": 9087,
-      "sha256": "22c61a520ebf9f700ef7a629b9a327439f747dc844026885ab40ba3c0a49acde"
+      "bytes": 9857,
+      "sha256": "5a850a0f48f53f6040a56de890e1d7ddbbdfcb348141592163b8a96a6c00c3db"
     },
     {
       "path": "finance-core/schemas/finance-snapshot-schema.ts",
@@ -84,8 +84,8 @@
     },
     {
       "path": "public/finance-core/portfolio-model.js",
-      "bytes": 34174,
-      "sha256": "4e9b1520788b98d8b77216598aaa291503e2c2065f5af7ef6ae1f206bd519fd4"
+      "bytes": 35231,
+      "sha256": "494398c7818e0ddb55bc73defb16cf63800bc431feaa955a0964c8410b00bc9f"
     },
     {
       "path": "public/finance-core/read-only-dashboard.js",

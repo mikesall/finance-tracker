@@ -4,9 +4,10 @@ import {reconcileFinanceInventory} from './finance-inventory-schema.ts';
 // remain supported; detailed plans require an explicit state for each row.
 export function verifyBudgetIntegrity(projection:any,policy:any){
  const normalized=(v:unknown)=>String(v??'').trim().toLocaleLowerCase('en-US');
- const approved=(policy?.approvedBudgets||[]).filter((b:any)=>b.status==='approved'),proposal=projection?.planIsProposed?policy?.budgetProposal?.categoryBudgets||[]:[];
+ const approved=(policy?.approvedBudgets||[]).filter((b:any)=>b.status==='approved'),proposal=policy?.budgetProposal?.status==='proposed'&&(projection?.approvedBudgets?.size||0)===0?policy?.budgetProposal?.categoryBudgets||[]:[];
  const duplicateKeys=(rows:any[],key:(r:any)=>string)=>{const seen=new Set<string>(),dupe=new Set<string>();for(const r of rows){const k=key(r);if(seen.has(k))dupe.add(k);seen.add(k);}return [...dupe];};
  const budgetKey=(b:any)=>JSON.stringify([b.category,normalized(b.subcategory)]);
+ const orphanBudgetComponents=[...approved.filter((b:any)=>b.subcategory&&!approved.some((p:any)=>p.category===b.category&&!p.subcategory&&Number.isFinite(p.annualCents))&&!projection?.approvedBudgets?.has(b.category)).map((b:any)=>({status:'approved',category:b.category,subcategory:b.subcategory})),...proposal.filter((b:any)=>b.subcategory&&!proposal.some((p:any)=>p.category===b.category&&!p.subcategory&&Number.isFinite(p.annualCents))).map((b:any)=>({status:'proposed',category:b.category,subcategory:b.subcategory}))];
  const duplicateBudgetKeys=[...new Set([...duplicateKeys(approved,budgetKey),...duplicateKeys(proposal,budgetKey)])];
  const groups=policy?.reportingSubcategoryGroups||policy?.budgetProposal?.subcategoryGroups||[];
  const duplicateGroupNames=duplicateKeys(groups,(g:any)=>JSON.stringify([g.category,normalized(g.name)]));
@@ -21,11 +22,12 @@ export function verifyBudgetIntegrity(projection:any,policy:any){
   return {category:c.id,mode:detailed?'detailed':Number.isFinite(c.annualBudget)?'category_only':'unbudgeted',parentAnnualCents:Number.isFinite(c.annualBudget)?c.annualBudget:null,componentTotalCents,componentMismatch:detailed&&(!Number.isFinite(c.annualBudget)||componentTotalCents!==c.annualBudget),unbudgetedSubcategories:subs.filter((s:any)=>s.annualBudgetCents===null).map((s:any)=>s.name),subcategories:subs};
  });
  const warnings:string[]=[];
+ if(orphanBudgetComponents.length)warnings.push('Detailed budget components lack a parent category amount; review the plan without inventing a parent total.');
  if(duplicateBudgetKeys.length)warnings.push('Duplicate canonical budget keys; review and consolidate without adding allowances.');
  if(duplicateGroupNames.length||duplicateGroupSources.length)warnings.push('Overlapping reporting groups; review ambiguous canonical labels.');
  if(rows.some((r:any)=>r.componentMismatch))warnings.push('Detailed subcategory budgets do not reconcile with their parent category.');
  if(rows.some((r:any)=>r.mode==='detailed'&&r.unbudgetedSubcategories.length))warnings.push('Detailed budget plan contains displayed subcategories without an approved or proposed amount. Explicit zero is valid; unknown amounts must stay unavailable.');
- return {ok:warnings.length===0,rows,duplicateBudgetKeys,duplicateGroupNames,duplicateGroupSources,warnings};
+ return {ok:warnings.length===0,rows,orphanBudgetComponents,duplicateBudgetKeys,duplicateGroupNames,duplicateGroupSources,warnings};
 }
 // Inventory completeness and truthful presentation are separate checks. Unknown
 // values may pass when each affected metric is explicitly incomplete.

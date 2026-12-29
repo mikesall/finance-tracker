@@ -65,6 +65,15 @@ globalThis.PortfolioModel=(()=>{
   const rules=policy?.portfolioReporting?.availableCashReconciliation?.accounts||[];
   const result={native,accounts:[],issues:[]};if(!native?.portfolio||!rules.length)return result;
   const sourceAccounts=native.accounts||[],sourceHoldings=native.portfolio.holdings||[];
+  // Aggregate source fields must agree with the raw account collection before
+  // any derived addition. A provider aggregate may already include available
+  // cash even when its individual account row does not.
+  const p=native.portfolio,investmentRows=sourceAccounts.filter(a=>a.type==='investment'),depositRows=sourceAccounts.filter(a=>a.type==='depository');
+  const totalRows=rows=>rows.every(a=>a.currency==='USD'&&Number.isFinite(a.netBalance))?Math.round(rows.reduce((n,a)=>n+a.netBalance,0)*100):null;
+  const investmentTotal=totalRows(investmentRows),depositTotal=totalRows(depositRows),aggregate=cents(p.linkedInvestmentAccountsValue),investable=cents(p.linkedInvestableSnapshotValue);
+  if(investmentTotal===null||aggregate===null||Math.abs(aggregate-investmentTotal)>2||(investable!==null&&(depositTotal===null||Math.abs(investable-investmentTotal-depositTotal)>2))){
+   result.issues.push({reason:'Source investment/combined aggregate and linked account balances do not reconcile; no available-cash adjustment applied.'});return result;
+  }
   let accounts=sourceAccounts,holdings=sourceHoldings,deltaCents=0;
   const validMoney=v=>Number.isFinite(v)&&v>=0;
   const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):null;
