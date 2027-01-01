@@ -20,6 +20,7 @@ export const reportingPolicySchema=z.object({
   classifications:z.array(z.object({symbol:text.min(1),currency:z.literal("USD"),assetClassId:id,basis:text.min(1)}).strict()).max(500),
   holdingClassifications:z.array(z.object({holdingId:id,sourceName:text,assetClassId:id,basis:text.min(1),verifiedAt:z.string().datetime({offset:true}),evidenceUrls:z.array(z.string().url()).max(20),displayName:text.min(1).optional(),displaySymbol:z.string().regex(/^[A-Z][A-Z0-9.-]{0,19}$/).nullable().optional(),identityAuthority:text.min(1).optional(),identityConfirmedAt:z.string().datetime({offset:true}).optional()}).strict().refine(c=>(c.displayName===undefined&&c.displaySymbol===undefined)||Boolean(c.identityAuthority&&c.identityConfirmedAt),"Display identity needs explicit owner authority and confirmation time.")).max(2000).optional(),
   cashAssetClassId:id,
+  availableCashReconciliation:z.object({accounts:z.array(z.object({accountId:z.string().regex(/^acct_[a-f0-9]{24}$/),sourceInstitution:text.min(1),sourceLabel:text.min(1),authority:text.min(1),confirmedAt:z.string().datetime({offset:true})}).strict()).min(1).max(100).refine(rows=>new Set(rows.map(r=>r.accountId)).size===rows.length,"Duplicate cash reconciliation account.")}).strict().optional(),
   netWorth:z.object({manualBalanceIds:z.array(id).max(100).refine(ids=>new Set(ids).size===ids.length,"Manual inclusion IDs must be unique."),basis:text.min(1)}).strict().optional(),
   authority:text.min(1),verifiedAt:z.string().datetime({offset:true}),notes:z.array(text).max(100),
  }).strict().superRefine((p,ctx)=>{

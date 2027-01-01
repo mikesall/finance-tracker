@@ -1,4 +1,34 @@
 import {reconcileFinanceInventory} from './finance-inventory-schema.ts';
+// Budget integrity is diagnostic, not authorization to approve budgets or a
+// gate that prevents an otherwise valid source refresh. Category-only plans
+// remain supported; detailed plans require an explicit state for each row.
+export function verifyBudgetIntegrity(projection:any,policy:any){
+ const normalized=(v:unknown)=>String(v??'').trim().toLocaleLowerCase('en-US');
+ const approved=(policy?.approvedBudgets||[]).filter((b:any)=>b.status==='approved'),proposal=policy?.budgetProposal?.status==='proposed'&&(projection?.approvedBudgets?.size||0)===0?policy?.budgetProposal?.categoryBudgets||[]:[];
+ const duplicateKeys=(rows:any[],key:(r:any)=>string)=>{const seen=new Set<string>(),dupe=new Set<string>();for(const r of rows){const k=key(r);if(seen.has(k))dupe.add(k);seen.add(k);}return [...dupe];};
+ const budgetKey=(b:any)=>JSON.stringify([b.category,normalized(b.subcategory)]);
+ const orphanBudgetComponents=[...approved.filter((b:any)=>b.subcategory&&!approved.some((p:any)=>p.category===b.category&&!p.subcategory&&Number.isFinite(p.annualCents))&&!projection?.approvedBudgets?.has(b.category)).map((b:any)=>({status:'approved',category:b.category,subcategory:b.subcategory})),...proposal.filter((b:any)=>b.subcategory&&!proposal.some((p:any)=>p.category===b.category&&!p.subcategory&&Number.isFinite(p.annualCents))).map((b:any)=>({status:'proposed',category:b.category,subcategory:b.subcategory}))];
+ const duplicateBudgetKeys=[...new Set([...duplicateKeys(approved,budgetKey),...duplicateKeys(proposal,budgetKey)])];
+ const groups=policy?.reportingSubcategoryGroups||policy?.budgetProposal?.subcategoryGroups||[];
+ const duplicateGroupNames=duplicateKeys(groups,(g:any)=>JSON.stringify([g.category,normalized(g.name)]));
+ // Multiple spellings/case variants within the same destination are intentional aliases.
+ const destinations=new Map<string,Set<string>>();
+ for(const g of groups)for(const source of g.sourceSubcategories||[]){const key=JSON.stringify([g.category,normalized(source)]);if(!destinations.has(key))destinations.set(key,new Set());destinations.get(key)!.add(normalized(g.name));}
+ const duplicateGroupSources=[...destinations].filter(([,names])=>names.size>1).map(([key])=>key);
+ const rows=(projection?.categories||[]).map((c:any)=>{
+  const components=(projection?.approvedBudgets?.has(c.id)?approved:proposal).filter((b:any)=>b.category===c.id&&b.subcategory);
+  const detailed=components.length>0,subs=(c.subcategories||[]).map((s:any)=>({name:s.name,annualBudgetCents:Number.isFinite(s.annualBudget)?s.annualBudget:null,spend12Cents:Number.isFinite(s.spend12)?s.spend12:null}));
+  const componentTotalCents=subs.filter((s:any)=>s.annualBudgetCents!==null).reduce((sum:number,s:any)=>sum+s.annualBudgetCents,0);
+  return {category:c.id,mode:detailed?'detailed':Number.isFinite(c.annualBudget)?'category_only':'unbudgeted',parentAnnualCents:Number.isFinite(c.annualBudget)?c.annualBudget:null,componentTotalCents,componentMismatch:detailed&&(!Number.isFinite(c.annualBudget)||componentTotalCents!==c.annualBudget),unbudgetedSubcategories:subs.filter((s:any)=>s.annualBudgetCents===null).map((s:any)=>s.name),subcategories:subs};
+ });
+ const warnings:string[]=[];
+ if(orphanBudgetComponents.length)warnings.push('Detailed budget components lack a parent category amount; review the plan without inventing a parent total.');
+ if(duplicateBudgetKeys.length)warnings.push('Duplicate canonical budget keys; review and consolidate without adding allowances.');
+ if(duplicateGroupNames.length||duplicateGroupSources.length)warnings.push('Overlapping reporting groups; review ambiguous canonical labels.');
+ if(rows.some((r:any)=>r.componentMismatch))warnings.push('Detailed subcategory budgets do not reconcile with their parent category.');
+ if(rows.some((r:any)=>r.mode==='detailed'&&r.unbudgetedSubcategories.length))warnings.push('Detailed budget plan contains displayed subcategories without an approved or proposed amount. Explicit zero is valid; unknown amounts must stay unavailable.');
+ return {ok:warnings.length===0,rows,orphanBudgetComponents,duplicateBudgetKeys,duplicateGroupNames,duplicateGroupSources,warnings};
+}
 // Inventory completeness and truthful presentation are separate checks. Unknown
 // values may pass when each affected metric is explicitly incomplete.
 export function verifyFinanceSetupState(snapshot:any,policy:any,portfolio:any,projection:any,familyCoverage:any){
@@ -36,5 +66,7 @@ export function verifyFinanceSetupState(snapshot:any,policy:any,portfolio:any,pr
    comparison={basis:scope.basis,excludeUnresolvedTaxes:scope.excludeUnresolvedTaxes,excludedSourceKeyCount:scope.excludedSourceKeys.length,excludedAllocationCount:excluded.length,reconciles:parts.length===included.length+excluded.length&&sum(parts)===sum(included)+sum(excluded)};
   }
  }
- return {...inventory,ok:inventory.ok&&issues.length===0,issues:[...inventory.issues,...issues],verificationScope:['source_inventory','manual_inclusion','portfolio_family_coverage','component_metric_availability','amount_evidence_vs_freshness','budget_comparison_scope'],inventoryOk:inventory.ok,presentationOk:issues.length===0,familyCoverage,composition:portfolio?.composition||null,targetComparison:targetComparison?{scope:targetComparison.scope,label:targetComparison.label,denominator:targetComparison.denominator,allocationAvailable:targetComparison.allocationAvailable,familyCoverage:targetComparison.familyCoverage}:null,metricAvailability:availability,manualEvidence:evidence,budgetComparison:comparison,warnings};
+ const budgetIntegrity=verifyBudgetIntegrity(projection,policy);warnings.push(...budgetIntegrity.warnings);
+ if(portfolio?.availableCashReconciliation?.issues?.length)warnings.push('Verified-cash reconciliation could not be applied to one or more accounts; review source evidence before counting additional cash.');
+ return {...inventory,ok:inventory.ok&&issues.length===0,issues:[...inventory.issues,...issues],verificationScope:['source_inventory','manual_inclusion','portfolio_family_coverage','component_metric_availability','amount_evidence_vs_freshness','budget_comparison_scope','budget_integrity_diagnostic'],inventoryOk:inventory.ok,presentationOk:issues.length===0,familyCoverage,composition:portfolio?.composition||null,targetComparison:targetComparison?{scope:targetComparison.scope,label:targetComparison.label,denominator:targetComparison.denominator,allocationAvailable:targetComparison.allocationAvailable,familyCoverage:targetComparison.familyCoverage}:null,metricAvailability:availability,manualEvidence:evidence,budgetComparison:comparison,budgetIntegrity,warnings};
 }

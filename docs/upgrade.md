@@ -73,3 +73,7 @@ Tightens only clarification deduplication: canonical tax-type IDs retain their i
 ## Core/template 0.5.4 conditional clarification navigation
 
 The To clarify tab is shown only when the unfiltered effective ledger contains open clarification rows. A filtered empty result retains the tab; a stale or newly resolved clarification route returns to Spending without adding a history entry. No policy, stored record, arithmetic, wire or contract change. Apply the normal pinned core update.
+
+## Core/template 0.5.5 guarded available cash and budget integrity
+
+Adds an optional generic, owner-evidenced account cash-field reconciliation rule. Disabled unless explicitly configured with independently verified account identity and cash semantics; never count buying power or margin. It derives account/holding presentation only when complete, equally dated source balances reconcile, retains raw source and flags ambiguous evidence instead of guessing. The linked account display, net worth and portfolio composition use one derived model; holding-specific classifications require matching source names rather than blindly reusing an ID. No migration or automatic personal cash/classification rules. Template contract 7 adds stable taxonomy and detailed budget integrity review before and after source refresh; diagnostics do not block a valid data-only refresh or require category-only plans to be split. Adopt the pinned core normally and separately review the generic contract adapter; preserve owner policies and raw source.
